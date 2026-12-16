@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>INDUMENTARIA S.C.</title><style>body{font-family:Arial;background:#f2f2f2;margin:0}header{background:#0b2c4a;color:#fff;padding:20px;text-align:center}h1{margin:0}.filtros{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:12px}.filtros button{padding:8px 14px;border:0;border-radius:20px;background:#fff;cursor:pointer}.filtros button.activo{background:#0b2c4a;color:#fff}#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;padding:14px}.card{background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.1)}.card img{width:100%;height:240px;object-fit:cover;background:#ddd}.card div{padding:12px}.precio{font-weight:bold;font-size:18px}.check{font-size:14px;display:block;margin:6px 0}.btn{width:100%;background:#25D366;border:0;padding:10px;border-radius:8px;font-weight:bold;cursor:pointer}</style></head><body>
+<header><h1>INDUMENTARIA S.C.</h1><p>Puerto Santa Cruz - Ventas por WhatsApp</p></header>
+<div class="filtros" id="filtros"></div><div id="grid"></div>
+<script>
+const CSV="https://docs.google.com/spreadsheets/d/1p2oVItr9PJkfWJyz7a4y_OB-st1GFrFLeXZ-bObIuZM/export?format=csv&gid=348376245";
+const CSV_MOV="https://docs.google.com/spreadsheets/d/1p2oVItr9PJkfWJyz7a4y_OB-st1GFrFLeXZ-bObIuZM/export?format=csv&gid=1733837117";
+let productos=[],filtro="Todos";
+function parseCSV(t){let r=[],row=[],cur="",q=false;for(let c of t){if(c=='"')q=!q;else if(c==','&&!q){row.push(cur);cur="";}else if((c=='\n'||c=='\r')&&!q){if(cur!==""||row.length){row.push(cur);r.push(row);row=[];cur="";}}else cur+=c;}if(cur!==""||row.length){row.push(cur);r.push(row);}return r;}
+async function cargar(){
+ let mov=await (await fetch(CSV_MOV)).text(); let mrows=parseCSV(mov); let movMap={};
+ for(let i=1;i<mrows.length;i++){let p=mrows[i][3],cant=parseInt(mrows[i][4]||0),tipo=(mrows[i][2]||"").toUpperCase(); if(!movMap[p])movMap[p]=0; if(tipo.includes("INGRESO"))movMap[p]+=cant; if(tipo.includes("EGRESO"))movMap[p]-=cant;}
+ let t=await (await fetch(CSV)).text(); let rows=parseCSV(t); let cats=new Set(["Todos"]);
+ for(let i=1;i<rows.length;i++){let [Nombre,Precio,Costo,Foto,Categoria,StockInicial]=rows[i]; if(!Nombre)continue; let stock=parseInt(StockInicial||0)+(movMap[Nombre]||0); if(stock<=0)continue; cats.add(Categoria); productos.push({Nombre,Precio:parseInt(Precio||0),Foto,Categoria});}
+ document.getElementById("filtros").innerHTML=[...cats].map(c=>`<button onclick="setFiltro('${c}')" class="${c==filtro?'activo':''}">${c}</button>`).join("");
+ render();
+}
+function setFiltro(c){filtro=c; cargar2();}
+function cargar2(){document.getElementById("filtros").innerHTML=""; cargarFiltros(); render();}
+function cargarFiltros(){let cats=["Todos",...new Set(productos.map(p=>p.Categoria))]; document.getElementById("filtros").innerHTML=cats.map(c=>`<button onclick="filtrar('${c}')" class="${c==filtro?'activo':''}">${c}</button>`).join("");}
+function filtrar(c){filtro=c; cargarFiltros(); render();}
+function render(){let list=productos.filter(p=>filtro=="Todos"||p.Categoria==filtro); document.getElementById("grid").innerHTML=list.map((p,i)=>`<div class="card"><img src="${p.Foto||'https://via.placeholder.com/400x500?text='+encodeURIComponent(p.Nombre)}"><div><b>${p.Nombre}</b><div class="precio">$${p.Precio.toLocaleString('es-AR')}</div><label class="check"><input type="checkbox" id="d${i}"> Agregar decoración + $5.000</label><label class="check"><input type="checkbox" id="e${i}"> Necesito envío (a coordinar)</label>
