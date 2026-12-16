@@ -1,12 +1,24 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>INDUMENTARIA S.C.</title><style>body{font-family:Arial;background:#f2f2f2;margin:0}header{background:#0b2c4a;color:#fff;padding:20px;text-align:center}#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;padding:14px}.card{background:#fff;border-radius:12px;overflow:hidden}.card img{width:100%;height:240px;object-fit:cover}.card div{padding:12px}.btn{width:100%;background:#25D366;border:0;padding:10px;border-radius:8px;font-weight:bold}</style></head><body>
 <header><h1>INDUMENTARIA S.C.</h1><p>Puerto Santa Cruz - Ventas por WhatsApp</p></header>
-<div id="grid"></div>
+<div id="estado" style="text-align:center;padding:10px">Cargando desde planilla...</div><div id="grid"></div>
 <script>
-let productos=[
-{Nombre:"Buzo Canguro Negro",Precio:35000,Foto:"https://images.unsplash.com/photo-1556821840-3a63f95609a7?w=600"},
-{Nombre:"Remera Básica Blanca",Precio:15000,Foto:"https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=600"},
-{Nombre:"Jean Mom Fit",Precio:42000,Foto:"https://images.unsplash.com/photo-1542272604-787c3835535d?w=600"}
-];
-document.getElementById("grid").innerHTML=productos.map(p=>`<div class="card"><img src="${p.Foto}"><div><b>${p.Nombre}</b><br><b>$${p.Precio.toLocaleString('es-AR')}</b><br><label><input type="checkbox"> Decoración + $5.000</label><br><button class="btn" onclick="window.open('https://wa.me/5492966600608?text='+encodeURIComponent('Hola! Me interesa ${p.Nombre}'))">Consultar por WhatsApp</button></div></div>`).join("");
+const ID="1p2oVItr9PJkfWJyz7a4y_OB-st1GFrFLeXZ-bObIuZM";
+async function cargar(){
+ try{
+  // Lee CATALOGO y MOVIMIENTOS por nombre de hoja, no por gid
+  let cat = await (await fetch(`https://docs.google.com/spreadsheets/d/${ID}/gviz/tq?tqx=out:csv&sheet=CATALOGO`)).text();
+  let mov = await (await fetch(`https://docs.google.com/spreadsheets/d/${ID}/gviz/tq?tqx=out:csv&sheet=MOVIMIENTOS`)).text();
+  console.log("CAT",cat.slice(0,500));
+  // Parse simple por lineas
+  function parse(t){return t.trim().split("\n").map(l=>{let a=[],c="",q=false;for(let ch of l){if(ch=='"')q=!q;else if(ch==','&&!q){a.push(c);c="";}else c+=ch;}a.push(c);return a;});}
+  let mrows=parse(mov); let map={};
+  for(let i=1;i<mrows.length;i++){let p=mrows[i][3]?.replace(/"/g,"").trim(); if(!p)continue; let cant=parseInt(mrows[i][4]||0); let tipo=(mrows[i][2]||"").toUpperCase(); if(!map[p])map[p]=0; if(tipo.includes("INGRESO"))map[p]+=cant; if(tipo.includes("EGRESO"))map[p]-=cant;}
+  let rows=parse(cat); let html=""; let count=0;
+  for(let i=1;i<rows.length;i++){let r=rows[i]; let Nombre=r[0]?.replace(/"/g,"").trim(); let Precio=r[1]?.replace(/"/g,""); let Foto=r[3]?.replace(/"/g,""); let Cat=r[4]?.replace(/"/g,""); let Stock=parseInt(r[5]||0); let stockFinal=Stock+(map[Nombre]||0); if(!Nombre)continue; if(stockFinal<=0)continue; count++; let total=parseInt(Precio||0); html+=`<div class="card"><img src="${Foto}" onerror="this.src='https://via.placeholder.com/400x500?text='+encodeURIComponent(Nombre)"><div><b>${Nombre}</b><br><b>$${total.toLocaleString('es-AR')}</b><br><small>${Cat} - Stock: ${stockFinal}</small><br><label><input type="checkbox"> Decoración + $5.000</label><br><button class="btn" onclick="window.open('https://wa.me/5492966600608?text='+encodeURIComponent('Hola! Me interesa '+Nombre))">Consultar por WhatsApp</button></div></div>`;}
+  document.getElementById("estado").innerText=count?`Hay ${count} productos desde tu planilla`:`Planilla leída pero sin stock. Revisá Stock Inicial en CATALOGO.`;
+  document.getElementById("grid").innerHTML=html;
+ }catch(e){document.getElementById("estado").innerText="Error leyendo planilla: "+e+" - ¿La publicaste en Archivo > Compartir > Publicar en la web?";}
+}
+cargar();
 </script></body></html>
