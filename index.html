@@ -6,7 +6,7 @@
 <div id="estado" style="text-align:center;padding:6px;font-size:13px">Cargando desde planilla...</div><div id="grid"></div>
 <div class="combo"><h2>ARMÁ TU COMBO PERSONALIZADO</h2>
 <div class="combo-grid">
-<div><label>Fuerza</label><select id="fuerza" onchange="filtrarGrados();actualizarVelcro()"><option>Ejército Argentino</option><option>Prefectura Naval Argentina</option><option>Policía</option><option>Gendarmería</option></select></div>
+<div><label>Fuerza</label><select id="fuerza" onchange="cambiarFuerza()"><option>Ejército Argentino</option><option>Prefectura Naval Argentina</option><option>Policía</option><option>Gendarmería</option></select></div>
 <div><label>Apellido</label><input id="apellido" placeholder="Ej: PEREZ"></div>
 <div><label>Grado</label><select id="grado"><option>Cargando...</option></select></div>
 <div><label>Grupo Sanguíneo</label><select id="grupo"><option>O+</option><option>O-</option><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>AB+</option><option>AB-</option></select></div>
@@ -23,7 +23,9 @@ const WHATSAPP="5492966600608";
 let DATA_CAT=[], DATA_OFERTA=[], GRADOS_MAP={}; let CUR='cat'; let FILTRO='Todos'; let LUZ_FOTOS=[]; let LUZ_IDX=0; let LUZ_NOMBRE=""; let FOTOS_MAP={};
 function norm(s){return (s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim();}
 function toggle(n){let v=document.querySelector('input[name="'+n+'"]:checked').value; document.getElementById(n+"Box").style.display=v=="Si"?"inline":"none";}
-function actualizarVelcro(){let f=document.getElementById("fuerza").value; document.getElementById("velcroLabel").innerText="Velcro "+f;}
+function nombreFuerza(){let f=document.getElementById("fuerza").value; return f;}
+function actualizarVelcro(){let f=nombreFuerza(); document.getElementById("velcroLabel").innerText="Velcro "+f;}
+function cambiarFuerza(){filtrarGrados(); actualizarVelcro();}
 function cambiarFoto(id,src,el){document.getElementById("main-"+id).src=src; document.getElementById("main-"+id).setAttribute("data-full",src); el.parentElement.querySelectorAll("img").forEach(i=>i.classList.remove("active")); el.classList.add("active");}
 function abrirLuz(id,nombre){let fotos=FOTOS_MAP[id]||[]; if(!fotos.length) return; let img=document.getElementById("main-"+id); let actual=img?img.getAttribute("data-full")||img.src:""; LUZ_FOTOS=fotos; LUZ_NOMBRE=nombre; LUZ_IDX=0; for(let i=0;i<fotos.length;i++){ if(fotos[i]==actual){ LUZ_IDX=i; break; } } mostrarLuz(); document.getElementById("luz").style.display="flex";}
 function mostrarLuz(){document.getElementById("luzImg").src=LUZ_FOTOS[LUZ_IDX]; document.getElementById("luzNombre").innerText=LUZ_NOMBRE; document.getElementById("luzContador").innerText=(LUZ_IDX+1)+" / "+LUZ_FOTOS.length; document.getElementById("luzMini").innerHTML=LUZ_FOTOS.map((f,i)=>'<img src="'+f+'" class="'+(i==LUZ_IDX?'active':'')+'" onclick="luzIrA('+i+')" onerror="this.style.display=\'none\'">').join("");}
