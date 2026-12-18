@@ -21,89 +21,14 @@ const ID="1p2oVItr9PJkfWJyz7a4y_OB-st1GFrFLeXZ-bObIuZM";
 const WHATSAPP="5492966600608";
 let DATA_CAT=[], DATA_OFERTA=[], GRADOS_MAP={}; let CUR='cat'; let FILTRO='Todos';
 function norm(s){return (s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim();}
-function buscarColumna(headers, fuerzaNorm){
-  let idx = headers.indexOf(fuerzaNorm);
-  if(idx>=0) return idx;
-  for(let i=0;i<headers.length;i++){ let h=headers[i]; if(!h) continue; if(h.includes(fuerzaNorm) || fuerzaNorm.includes(h)) return i; }
-  let clave = fuerzaNorm.split(" ")[0];
-  for(let i=0;i<headers.length;i++){ if(headers[i] && headers[i].includes(clave)) return i; }
-  return -1;
-}
 function toggle(n){let v=document.querySelector('input[name="'+n+'"]:checked').value; document.getElementById(n+"Box").style.display=v=="Si"?"inline":"none";}
 function actualizarVelcro(){let f=document.getElementById("fuerza").value; document.getElementById("velcroLabel").innerText="Velcro "+f;}
 function cambiarFoto(id,src,el){document.getElementById("main-"+id).src=src; el.parentElement.querySelectorAll("img").forEach(i=>i.classList.remove("active")); el.classList.add("active");}
 function parse(t){return t.trim().split("\n").map(l=>{let a=[],c="",q=false;for(let ch of l){if(ch=='"')q=!q;else if(ch==','&&!q){a.push(c);c="";}else c+=ch;}a.push(c);return a;});}
 function filtrarCat(cat,btn){FILTRO=cat; document.querySelectorAll("#catTabs button").forEach(b=>b.classList.remove("active")); btn.classList.add("active"); render();}
-function filtrarGrados(){
-  let f=norm(document.getElementById("fuerza").value);
-  let lista=GRADOS_MAP[f]||[];
-  if(!lista.length){ let clave=f.split(" ")[0]; for(let k in GRADOS_MAP){ if(k.includes(clave)) { lista=GRADOS_MAP[k]; break; } } }
-  let html = lista.length ? lista.map(o=>"<option>"+o+"</option>").join("") : "<option>No hay grados en la planilla para esta fuerza</option>";
-  ["grado","tpc","gimnasia"].forEach(id=>document.getElementById(id).innerHTML=html);
-}
-async function loadGrados(){
-  try{
-    let txt=await (await fetch("https://docs.google.com/spreadsheets/d/"+ID+"/gviz/tq?tqx=out:csv&sheet=GRADOS")).text();
-    let rows=parse(txt);
-    if(!rows.length) return;
-    let headers=rows[0].map(h=>norm(h.replace(/"/g,"")));
-    let esPorFilas = headers[0].includes("fuerza") && headers[1] && headers[1].includes("grado");
-    if(esPorFilas){
-      GRADOS_MAP={};
-      for(let i=1;i<rows.length;i++){ let fuerza=norm((rows[i][0]||"").replace(/"/g,"")); let grado=(rows[i][1]||"").replace(/"/g,"").trim(); if(fuerza && grado){ if(!GRADOS_MAP[fuerza]) GRADOS_MAP[fuerza]=[]; GRADOS_MAP[fuerza].push(grado); } }
-    } else {
-      headers.forEach((h,ci)=>{ let lista=[]; for(let i=1;i<rows.length;i++){ let v=(rows[i][ci]||"").replace(/"/g,"").trim(); if(v) lista.push(v); } if(h && lista.length) GRADOS_MAP[h]=lista; });
-    }
-    filtrarGrados();
-  }catch(e){ document.getElementById("grado").innerHTML="<option>Error al cargar planilla</option>"; }
-}
+function filtrarGrados(){let f=norm(document.getElementById("fuerza").value); let lista=GRADOS_MAP[f]||[]; if(!lista.length){let clave=f.split(" ")[0]; for(let k in GRADOS_MAP){if(k.includes(clave)){lista=GRADOS_MAP[k];break;}}} let html=lista.length?lista.map(o=>"<option>"+o+"</option>").join(""):"<option>No hay grados en la planilla</option>"; ["grado","tpc","gimnasia"].forEach(id=>document.getElementById(id).innerHTML=html);}
+async function loadGrados(){try{let txt=await (await fetch("https://docs.google.com/spreadsheets/d/"+ID+"/gviz/tq?tqx=out:csv&sheet=GRADOS")).text(); let rows=parse(txt); if(!rows.length) return; let headers=rows[0].map(h=>norm(h.replace(/"/g,""))); let esPorFilas=headers[0].includes("fuerza")&&headers[1]&&headers[1].includes("grado"); if(esPorFilas){GRADOS_MAP={}; for(let i=1;i<rows.length;i++){let fuerza=norm((rows[i][0]||"").replace(/"/g,"")); let grado=(rows[i][1]||"").replace(/"/g,"").trim(); if(fuerza&&grado){if(!GRADOS_MAP[fuerza])GRADOS_MAP[fuerza]=[]; GRADOS_MAP[fuerza].push(grado);}}}else{headers.forEach((h,ci)=>{let lista=[]; for(let i=1;i<rows.length;i++){let v=(rows[i][ci]||"").replace(/"/g,"").trim(); if(v) lista.push(v);} if(h&&lista.length) GRADOS_MAP[h]=lista;});} filtrarGrados();}catch(e){document.getElementById("grado").innerHTML="<option>Error al cargar planilla</option>";}}
 async function getSheet(sheet){try{let txt=await (await fetch("https://docs.google.com/spreadsheets/d/"+ID+"/gviz/tq?tqx=out:csv&sheet="+sheet)).text(); return parse(txt);}catch(e){return [];}}
-// NUEVO: Convierte link de Drive file/d/ID a imagen que se ve. Si es carpeta o dice "link foto", lo descarta.
-function arreglarFoto(url){
-  url=(url||"").trim().replace(/"/g,"");
-  if(!url || url.toLowerCase()=="link foto") return "";
-  if(url.includes("/folders/")) return "";
-  // Si en la celda quedaron 2 links pegados, usa solo el primero
-  let primer = url.split(/\s+/)[0];
-  let m=primer.match(/\/d\/([^\/\?]+)/);
-  if(m) return "https://drive.google.com/uc?export=view&id="+m[1];
-  let m2=primer.match(/[?&]id=([^&]+)/);
-  if(primer.includes("drive.google") && m2) return "https://drive.google.com/uc?export=view&id="+m2[1];
-  return primer;
-}
-function render(){let rows=CUR=='cat'?DATA_CAT:DATA_OFERTA; if(FILTRO!='Todos') rows=rows.filter(r=>(r.cat||"").toLowerCase().includes(FILTRO.toLowerCase())); document.getElementById("grid").innerHTML=rows.map((r,idx)=>{let fotos=r.fotos.filter(Boolean); let main=fotos[0]||""; let thumbs=fotos.map((f,i)=>'<img src="'+f+'" class="'+(i==0?'active':'')+'" onclick="cambiarFoto(\''+CUR+idx+'\',\''+f+'\',this)" onerror="this.style.display=\'none\'">').join(""); return '<div class="card">'+(main?'<img class="main" id="main-'+CUR+idx+'" src="'+main+'" onerror="this.src=\'https://via.placeholder.com/400x500?text='+encodeURIComponent(r.nombre)+'\'">':'<div style="height:200px;background:#eee;display:flex;align-items:center;justify-content:center;color:#888;text-align:center">'+r.nombre+'<br><small>Sin foto</small></div>')+'<div class="thumbs">'+thumbs+'</div><div><b>'+r.nombre+'</b><br><b>$'+r.precio.toLocaleString('es-AR')+'</b><br><small>'+r.cat+' - Stock: '+r.stock+'</small><br><button class="btn" onclick="window.open(\'https://wa.me/'+WHATSAPP+'?text=\'+encodeURIComponent(\'Hola! Me interesa '+r.nombre+'\'))">Consultar por WhatsApp</button></div></div>';}).join("")||"<p style='text-align:center'>Sin productos en esta categoría</p>";}
-function showTab(t){CUR=t; document.getElementById("tabCat").className=t=='cat'?'active':''; document.getElementById("tabOferta").className=t=='oferta'?'active':''; render();}
-function enviarCombo(){
-  let f=document.getElementById("fuerza").value;
-  let ap=document.getElementById("apellido").value.trim().toUpperCase()||"SIN APELLIDO";
-  let g=document.getElementById("grado").value;
-  let gr=document.getElementById("grupo").value;
-  let tpc=document.getElementById("tpc").value;
-  let gim=document.getElementById("gimnasia").value;
-  let bandera=document.querySelector('input[name="bandera"]:checked').value;
-  let banderaCant=document.getElementById("banderaCant").value;
-  let velcro=document.querySelector('input[name="velcro"]:checked').value;
-  let velcroCant=document.getElementById("velcroCant").value;
-  let msg="Hola! Quiero armar mi combo personalizado:\n\n🎖️ Fuerza: "+f+"\n👤 Apellido: "+ap+"\n⭐ Grado: "+g+"\n🩸 Grupo Sanguíneo: "+gr+"\n👕 Grado TPC: "+tpc+"\n🏃 Grado Gimnasia: "+gim+"\n🇦🇷 Bandera: "+bandera+(bandera=="Si"?" x"+banderaCant:"")+"\n🏷️ Velcro "+f+": "+velcro+(velcro=="Si"?" x"+velcroCant:"");
-  window.open("https://wa.me/"+WHATSAPP+"?text="+encodeURIComponent(msg));
-}
-async function init(){
-  await loadGrados();
-  actualizarVelcro();
-  let cat=await getSheet("CATALOGO");
-  if(cat.length>1){
-    // TU PLANILLA REAL: A=Nombre(0) B=Categoria(1) C=Costo(2) NO SE MUESTRA D=Precio Venta(3) E=Stock(4) F=Foto1(5) G=Foto2(6) H=Foto3(7)
-    for(let i=1;i<cat.length;i++){let r=cat[i]; if(!r[0]) continue; let precio=parseFloat((r[3]||"0").replace(/"/g,"").replace(/\./g,"").replace(",","."))||0; let fotos=[r[5],r[6],r[7]].map(x=>arreglarFoto(x)).filter(Boolean); DATA_CAT.push({nombre:r[0].replace(/"/g,""),precio:precio,oferta:0,cat:(r[1]||"").replace(/"/g,""),stock:(r[4]||"").replace(/"/g,""),fotos:fotos});}
-  }
-  let of=await getSheet("Oferta_Liquidacion");
-  if(of.length>1){
-    for(let i=1;i<of.length;i++){let r=of[i]; if(!r[0]) continue;function parsePrecio(v){ v=(v||"").replace(/"/g,"").trim().replace(/[^0-9,\.-]/g,""); if(!v) return 0; // Si tiene coma decimal ej: 62,50
-if(v.includes(",") && v.includes(".")){ v=v.replace(/\./g,"").replace(",","."); } else if(v.includes(",")){ v=v.replace(",","."); } else { v=v.replace(/\./g,""); } return parseFloat(v)||0; }
-let precio=parsePrecio(r[3]);; DATA_OFERTA.push({nombre:r[0].replace(/"/g,""),precio:precio,oferta:0,cat:(r[1]||"").replace(/"/g,""),stock:(r[4]||"").replace(/"/g,""),fotos:[r[5],r[6],r[7]].map(x=>arreglarFoto(x)).filter(Boolean)});}
-    if(DATA_OFERTA.length>0) document.getElementById("tabOferta").style.display="block";
-  }
-  document.getElementById("estado").innerText=DATA_CAT.length>0?"Catálogo actualizado - "+DATA_CAT.length+" productos":"No se pudo cargar la planilla CATALOGO";
-  render();
-}
-init();
-</script></body></html>
+function parsePrecio(v){v=(v||"").replace(/"/g,"").trim().replace(/[^0-9,\.-]/g,""); if(!v) return 0; if(v.includes(",")&&v.includes(".")){v=v.replace(/\./g,"").replace(",",".");}else if(v.includes(",")){v=v.replace(",",".");}else{v=v.replace(/\./g,"");} return parseFloat(v)||0;}
+function arreglarFoto(url){url=(url||"").trim().replace(/"/g,""); if(!url||url.toLowerCase()=="link foto") return ""; if(url.includes("/folders/")) return ""; let primer=url.split(/\s+/)[0]; let m=primer.match(/\/d\/([^\/\?]+)/); if(m) return "https://drive.google.com/uc?export=view&id="+m[1]; let m2=primer.match(/[?&]id=([^&]+)/); if(primer.includes("drive.google")&&m2) return "https://drive.google.com/uc?export=view&id="+m2[1]; return primer;}
+function render(){let rows=CUR=='cat'?DATA_CAT:DATA_OFERTA; if(FILTRO!='Todos') rows=rows.filter(r=>(r.cat||"").toLowerCase().includes(FILTRO.toLowerCase())); document.getElementById("grid").innerHTML=rows.map((r,idx)=>
