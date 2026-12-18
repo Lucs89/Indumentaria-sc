@@ -18,15 +18,104 @@
 <button class="btn-combo" onclick="enviarCombo()">Enviar mi combo por WhatsApp</button></div>
 <script>
 const ID="1p2oVItr9PJkfWJyz7a4y_OB-st1GFrFLeXZ-bObIuZM";
+const WHATSAPP="5492966600608";
 let DATA_CAT=[], DATA_OFERTA=[], GRADOS_MAP={}; let CUR='cat'; let FILTRO='Todos';
 function norm(s){return (s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim();}
+// Busca la columna aunque el nombre no sea exacto: EJERCITO, Ejercito, Ejercito Argentino, etc. todos sirven
+function buscarColumna(headers, fuerzaNorm){
+  // 1. Coincidencia exacta
+  let idx = headers.indexOf(fuerzaNorm);
+  if(idx>=0) return idx;
+  // 2. Que una contenga a la otra: ej. "ejercito" dentro de "ejercito argentino"
+  for(let i=0;i<headers.length;i++){
+    let h=headers[i];
+    if(!h) continue;
+    if(h.includes(fuerzaNorm) || fuerzaNorm.includes(h)) return i;
+  }
+  // 3. Por palabra clave
+  let clave = fuerzaNorm.split(" ")[0]; // ejercito, prefectura, policia, gendarmeria
+  for(let i=0;i<headers.length;i++){ if(headers[i] && headers[i].includes(clave)) return i; }
+  return -1;
+}
 function toggle(n){let v=document.querySelector('input[name="'+n+'"]:checked').value; document.getElementById(n+"Box").style.display=v=="Si"?"inline":"none";}
 function actualizarVelcro(){let f=document.getElementById("fuerza").value; document.getElementById("velcroLabel").innerText="Velcro "+f;}
 function cambiarFoto(id,src,el){document.getElementById("main-"+id).src=src; el.parentElement.querySelectorAll("img").forEach(i=>i.classList.remove("active")); el.classList.add("active");}
 function parse(t){return t.trim().split("\n").map(l=>{let a=[],c="",q=false;for(let ch of l){if(ch=='"')q=!q;else if(ch==','&&!q){a.push(c);c="";}else c+=ch;}a.push(c);return a;});}
 function filtrarCat(cat,btn){FILTRO=cat; document.querySelectorAll("#catTabs button").forEach(b=>b.classList.remove("active")); btn.classList.add("active"); render();}
-function filtrarGrados(){let f=norm(document.getElementById("fuerza").value); let lista=GRADOS_MAP[f]||["Sin grados cargados aún"]; let html=lista.map(o=>"<option>"+o+"</option>").join(""); ["grado","tpc","gimnasia"].forEach(id=>document.getElementById(id).innerHTML=html);}
-async function loadGrados(){try{let txt=await (await fetch("https://docs.google.com/spreadsheets/d/"+ID+"/gviz/tq?tqx=out:csv&sheet=GRADOS")).text(); let rows=parse(txt); GRADOS_MAP={}; if(!rows.length) return; let headers=rows[0].map(h=>norm(h.replace(/"/g,""))); headers.forEach((h,ci)=>{let lista=[]; for(let i=1;i<rows.length;i++){let v=(rows[i][ci]||"").replace(/"/g,"").trim(); if(v) lista.push(v);} if(h) GRADOS_MAP[h]=lista;}); filtrarGrados();}catch(e){}}
+function filtrarGrados(){
+  let f=norm(document.getElementById("fuerza").value);
+  let lista=GRADOS_MAP[f]||[];
+  // Si no encontró por nombre exacto, busca por palabra clave
+  if(!lista.length){
+    let clave=f.split(" ")[0];
+    for(let k in GRADOS_MAP){ if(k.includes(clave)) { lista=GRADOS_MAP[k]; break; } }
+  }
+  let html = lista.length ? lista.map(o=>"<option>"+o+"</option>").join("") : "<option>No hay grados en la planilla para esta fuerza</option>";
+  ["grado","tpc","gimnasia"].forEach(id=>document.getElementById(id).innerHTML=html);
+}
+async function loadGrados(){
+  try{
+    let txt=await (await fetch("https://docs.google.com/spreadsheets/d/"+ID+"/gviz/tq?tqx=out:csv&sheet=GRADOS")).text();
+    let rows=parse(txt);
+    if(!rows.length) return;
+    let headers=rows[0].map(h=>norm(h.replace(/"/g,"")));
+    console.log("Encabezados GRADOS encontrados:", headers);
+    // CASO A: Tu planilla es por columnas: Columna 1 = Ejercito, Columna 2 = Prefectura, etc.
+    // CASO B: Tu planilla es por filas: Columna 1 = Fuerza, Columna 2 = Grado
+    let esPorFilas = headers[0].includes("fuerza") && headers[1] && headers[1].includes("grado");
+    if(esPorFilas){
+      GRADOS_MAP={};
+      for(let i=1;i<rows.length;i++){
+        let fuerza=norm((rows[i][0]||"").replace(/"/g,""));
+        let grado=(rows[i][1]||"").replace(/"/g,"").trim();
+        if(fuerza && grado){ if(!GRADOS_MAP[fuerza]) GRADOS_MAP[fuerza]=[]; GRADOS_MAP[fuerza].push(grado); }
+      }
+    } else {
+      // Por columnas
+      headers.forEach((h,ci)=>{
+        let lista=[];
+        for(let i=1;i<rows.length;i++){ let v=(rows[i][ci]||"").replace(/"/g,"").trim(); if(v) lista.push(v); }
+        if(h && lista.length) GRADOS_MAP[h]=lista;
+      });
+    }
+    console.log("GRADOS_MAP cargado:", GRADOS_MAP);
+    filtrarGrados();
+  }catch(e){ console.log("Error grados:", e); document.getElementById("grado").innerHTML="<option>Error al cargar planilla</option>"; }
+}
 async function getSheet(sheet){try{let txt=await (await fetch("https://docs.google.com/spreadsheets/d/"+ID+"/gviz/tq?tqx=out:csv&sheet="+sheet)).text(); return parse(txt);}catch(e){return [];}}
-function render(){let rows=CUR=='cat'?DATA_CAT:DATA_OFERTA; if(FILTRO!='Todos') rows=rows.filter(r=>(r.cat||"").toLowerCase().includes(FILTRO.toLowerCase())); document.getElementById("grid").innerHTML=rows.map((r,idx)=>{let fotos=r.fotos.filter(Boolean); let main=fotos[0]||""; let thumbs=fotos.map((f,i)=>'<img src="'+f+'" class="'+(i==0?'active':'')+'" onclick="cambiarFoto(\''+CUR+idx+'\',\''+f+'\',this)">').join(""); return '<div class="card"><img class="main" id="main-'+CUR+idx+'" src="'+main+'" onerror="this.src=\'https://via.placeholder.com/400x500?text='+encodeURIComponent(r.nombre)+'\'"><div class="thumbs">'+thumbs+'</div><div><b>'+r.nombre+'</b><br>'+(r.oferta?'<s>$'+r.precio.toLocaleString('es-AR')+'</s> <b style="color:red">$'+r.oferta.toLocaleString('es-AR')+' OFERTA</b>':'<b>$'+r.precio.toLocaleString('es-AR')+'</b>')+'<br><small>'+r.cat+' - Stock: '+r.stock+'</small><br><button class="btn" onclick="window.open(\'https://wa.me/5492966600608?text=\'+encodeURIComponent(\'Hola! Me interesa '+r.nombre+'\'))">Consultar por WhatsApp</button></div></div>';}).join("")||"<p style='text-align:center'>Sin productos en esta categoría</p>";}
-function showTab(t){CUR=t; document.getElementById("tabCat").className=t
+function render(){let rows=CUR=='cat'?DATA_CAT:DATA_OFERTA; if(FILTRO!='Todos') rows=rows.filter(r=>(r.cat||"").toLowerCase().includes(FILTRO.toLowerCase())); document.getElementById("grid").innerHTML=rows.map((r,idx)=>{let fotos=r.fotos.filter(Boolean); let main=fotos[0]||""; let thumbs=fotos.map((f,i)=>'<img src="'+f+'" class="'+(i==0?'active':'')+'" onclick="cambiarFoto(\''+CUR+idx+'\',\''+f+'\',this)">').join(""); return '<div class="card"><img class="main" id="main-'+CUR+idx+'" src="'+main+'" onerror="this.src=\'https://via.placeholder.com/400x500?text='+encodeURIComponent(r.nombre)+'\'"><div class="thumbs">'+thumbs+'</div><div><b>'+r.nombre+'</b><br>'+(r.oferta?'<s>$'+r.precio.toLocaleString('es-AR')+'</s> <b style="color:red">$'+r.oferta.toLocaleString('es-AR')+' OFERTA</b>':'<b>$'+r.precio.toLocaleString('es-AR')+'</b>')+'<br><small>'+r.cat+' - Stock: '+r.stock+'</small><br><button class="btn" onclick="window.open(\'https://wa.me/'+WHATSAPP+'?text=\'+encodeURIComponent(\'Hola! Me interesa '+r.nombre+'\'))">Consultar por WhatsApp</button></div></div>';}).join("")||"<p style='text-align:center'>Sin productos en esta categoría</p>";}
+function showTab(t){CUR=t; document.getElementById("tabCat").className=t=='cat'?'active':''; document.getElementById("tabOferta").className=t=='oferta'?'active':''; render();}
+function enviarCombo(){
+  let f=document.getElementById("fuerza").value;
+  let ap=document.getElementById("apellido").value.trim().toUpperCase()||"SIN APELLIDO";
+  let g=document.getElementById("grado").value;
+  let gr=document.getElementById("grupo").value;
+  let tpc=document.getElementById("tpc").value;
+  let gim=document.getElementById("gimnasia").value;
+  let bandera=document.querySelector('input[name="bandera"]:checked').value;
+  let banderaCant=document.getElementById("banderaCant").value;
+  let velcro=document.querySelector('input[name="velcro"]:checked').value;
+  let velcroCant=document.getElementById("velcroCant").value;
+  let msg="Hola! Quiero armar mi combo personalizado:\n\n🎖️ Fuerza: "+f+"\n👤 Apellido: "+ap+"\n⭐ Grado: "+g+"\n🩸 Grupo Sanguíneo: "+gr+"\n👕 Grado TPC: "+tpc+"\n🏃 Grado Gimnasia: "+gim+"\n🇦🇷 Bandera: "+bandera+(bandera=="Si"?" x"+banderaCant:"")+"\n🏷️ Velcro "+f+": "+velcro+(velcro=="Si"?" x"+velcroCant:"");
+  window.open("https://wa.me/"+WHATSAPP+"?text="+encodeURIComponent(msg));
+}
+async function init(){
+  await loadGrados();
+  actualizarVelcro();
+  let cat=await getSheet("CATALOGO");
+  if(cat.length>1){
+    let h=cat[0].map(x=>norm(x.replace(/"/g,"")));
+    let iN=h.indexOf("nombre"), iP=h.indexOf("precio"), iO=h.indexOf("oferta"), iC=h.indexOf("categoria"), iS=h.indexOf("stock"), iF=h.indexOf("fotos");
+    if(iN<0) iN=0; if(iP<0) iP=1; if(iO<0) iO=2; if(iC<0) iC=3; if(iS<0) iS=4; if(iF<0) iF=5;
+    for(let i=1;i<cat.length;i++){let r=cat[i]; if(!r[iN]) continue; DATA_CAT.push({nombre:r[iN].replace(/"/g,""),precio:parseFloat((r[iP]||"0").replace(/"/g,"").replace(/\./g,"").replace(",","."))||0,oferta:parseFloat((r[iO]||"").replace(/"/g,"").replace(/\./g,"").replace(",","."))||0,cat:(r[iC]||"").replace(/"/g,""),stock:(r[iS]||"").replace(/"/g,""),fotos:(r[iF]||"").replace(/"/g,"").split("|").map(s=>s.trim())});}
+  }
+  let of=await getSheet("OFERTA");
+  if(of.length>1){
+    for(let i=1;i<of.length;i++){let r=of[i]; if(!r[0]) continue; DATA_OFERTA.push({nombre:r[0].replace(/"/g,""),precio:parseFloat((r[1]||"0").replace(/"/g,""))||0,oferta:parseFloat((r[2]||"").replace(/"/g,""))||0,cat:(r[3]||"").replace(/"/g,""),stock:(r[4]||"").replace(/"/g,""),fotos:(r[5]||"").replace(/"/g,"").split("|").map(s=>s.trim())});}
+    if(DATA_OFERTA.length>0) document.getElementById("tabOferta").style.display="block";
+  }
+  document.getElementById("estado").innerText=DATA_CAT.length>0?"Catálogo actualizado - "+DATA_CAT.length+" productos":"No se pudo cargar la planilla CATALOGO";
+  render();
+}
+init();
+</script></body></html>
