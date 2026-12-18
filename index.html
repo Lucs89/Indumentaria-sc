@@ -97,7 +97,9 @@ async function init(){
   }
   let of=await getSheet("Oferta_Liquidacion");
   if(of.length>1){
-    for(let i=1;i<of.length;i++){let r=of[i]; if(!r[0]) continue; let precio=parseFloat((r[3]||"0").replace(/"/g,"").replace(/\./g,"").replace(",","."))||0; DATA_OFERTA.push({nombre:r[0].replace(/"/g,""),precio:precio,oferta:0,cat:(r[1]||"").replace(/"/g,""),stock:(r[4]||"").replace(/"/g,""),fotos:[r[5],r[6],r[7]].map(x=>arreglarFoto(x)).filter(Boolean)});}
+    for(let i=1;i<of.length;i++){let r=of[i]; if(!r[0]) continue;function parsePrecio(v){ v=(v||"").replace(/"/g,"").trim().replace(/[^0-9,\.-]/g,""); if(!v) return 0; // Si tiene coma decimal ej: 62,50
+if(v.includes(",") && v.includes(".")){ v=v.replace(/\./g,"").replace(",","."); } else if(v.includes(",")){ v=v.replace(",","."); } else { v=v.replace(/\./g,""); } return parseFloat(v)||0; }
+let precio=parsePrecio(r[3]);; DATA_OFERTA.push({nombre:r[0].replace(/"/g,""),precio:precio,oferta:0,cat:(r[1]||"").replace(/"/g,""),stock:(r[4]||"").replace(/"/g,""),fotos:[r[5],r[6],r[7]].map(x=>arreglarFoto(x)).filter(Boolean)});}
     if(DATA_OFERTA.length>0) document.getElementById("tabOferta").style.display="block";
   }
   document.getElementById("estado").innerText=DATA_CAT.length>0?"Catálogo actualizado - "+DATA_CAT.length+" productos":"No se pudo cargar la planilla CATALOGO";
